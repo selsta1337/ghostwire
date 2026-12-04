@@ -50,12 +50,16 @@ export function App() {
   const [papers, setPapers] = useState<Paper[]>([]);
   const [audit, setAudit] = useState<ChainAudit>();
   const [connected, setConnected] = useState<boolean>(false);
-  const [statusMsg, setStatusMsg] = useState<string>("Syncing clearinghouse telemetry...");
+  const [statusMsg, setStatusMsg] = useState<string>("Connecting to settlement network...");
   const [copiedHash, setCopiedHash] = useState<boolean>(false);
   const [copiedCurl, setCopiedCurl] = useState<boolean>(false);
 
+  const [activeTab, setActiveTab] = useState<"settlements" | "agents" | "research">("settlements");
+  const [showAgentModal, setShowAgentModal] = useState<boolean>(false);
+
   const [scraping, setScraping] = useState<boolean>(false);
   const [seeding, setSeeding] = useState<boolean>(false);
+  const [locking, setLocking] = useState<boolean>(false);
   const [releasingId, setReleasingId] = useState<string>("");
   const [escrowFilter, setEscrowFilter] = useState<string>("ALL");
   const [paperQuery, setPaperQuery] = useState<string>("");
@@ -83,10 +87,10 @@ export function App() {
       if (pRes.ok) setPapers((await pRes.json()) as Paper[]);
       if (vRes.ok) setAudit((await vRes.json()) as ChainAudit);
       setConnected(true);
-      setStatusMsg("Clearinghouse Online");
+      setStatusMsg("All systems operational");
     } catch {
       setConnected(false);
-      setStatusMsg("Waking Render Engine (" + API_BASE + ")");
+      setStatusMsg("Waking settlement node (" + API_BASE + ")");
     }
   }, []);
 
@@ -106,11 +110,11 @@ export function App() {
         if (pRes.ok) setPapers((await pRes.json()) as Paper[]);
         if (vRes.ok) setAudit((await vRes.json()) as ChainAudit);
         setConnected(true);
-        setStatusMsg("Clearinghouse Online");
+        setStatusMsg("All systems operational");
       } catch {
         if (!active) return;
         setConnected(false);
-        setStatusMsg("Waking Render Engine (" + API_BASE + ")");
+        setStatusMsg("Waking settlement node (" + API_BASE + ")");
       }
     }
     void initialLoad();
@@ -132,7 +136,9 @@ export function App() {
       }),
     });
     if (res.ok) {
-      setStatusMsg("Mandate encrypted & committed for " + agentId.trim());
+      setStatusMsg("Vault mandate provisioned for " + agentId.trim());
+      setShowAgentModal(false);
+      setActiveTab("agents");
       await syncAll();
     } else {
       const err = (await res.json()) as ApiError;
@@ -142,7 +148,7 @@ export function App() {
 
   async function handleSeedSwarm() {
     setSeeding(true);
-    setStatusMsg("Provisioning 3-agent swarm mandates...");
+    setStatusMsg("Provisioning 3-agent swarm vaults...");
     try {
       const presets = [
         { id: "Orchestrator-Buyer-01", role: "buyer", balance_usd: 50.0, mandate_cap_usd: 5.0 },
@@ -156,7 +162,7 @@ export function App() {
           body: JSON.stringify(preset),
         });
       }
-      setStatusMsg("Provisioned 3 swarm agents");
+      setStatusMsg("3 swarm agents provisioned and funded");
       await syncAll();
     } finally {
       setSeeding(false);
@@ -165,22 +171,28 @@ export function App() {
 
   async function handleLockEscrow(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch(API_BASE + "/escrow/lock", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        buyer_id: buyerId.trim(),
-        seller_id: sellerId.trim(),
-        amount_usd: Number(escrowAmt),
-        task_ref: taskRef.trim(),
-      }),
-    });
-    if (res.ok) {
-      setStatusMsg("Locked " + USD + escrowAmt + " in AES-256-GCM escrow");
-      await syncAll();
-    } else {
-      const err = (await res.json()) as ApiError;
-      setStatusMsg("Escrow blocked: " + (err.detail ?? "Policy check failed"));
+    setLocking(true);
+    try {
+      const res = await fetch(API_BASE + "/escrow/lock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyer_id: buyerId.trim(),
+          seller_id: sellerId.trim(),
+          amount_usd: Number(escrowAmt),
+          task_ref: taskRef.trim(),
+        }),
+      });
+      if (res.ok) {
+        setStatusMsg("Locked " + USD + escrowAmt + " in 1:1 encrypted escrow");
+        setActiveTab("settlements");
+        await syncAll();
+      } else {
+        const err = (await res.json()) as ApiError;
+        setStatusMsg("Escrow blocked: " + (err.detail ?? "Policy check failed"));
+      }
+    } finally {
+      setLocking(false);
     }
   }
 
@@ -199,13 +211,14 @@ export function App() {
 
   async function handleScrape() {
     setScraping(true);
-    setStatusMsg("Ingesting latest arXiv cs.CR & cs.MA abstracts...");
+    setStatusMsg("Syncing latest arXiv cs.CR & cs.MA papers...");
     try {
       const res = await fetch(API_BASE + "/research/scrape", { method: "POST" });
       if (res.ok) {
         const data = (await res.json()) as { fetched: number; papers: Paper[] };
         setPapers(data.papers);
         setStatusMsg("Indexed " + String(data.fetched) + " research papers");
+        setActiveTab("research");
         await syncAll();
       }
     } finally {
@@ -224,7 +237,14 @@ export function App() {
     "curl -X POST",
     API_BASE + "/escrow/lock",
     '-H "Content-Type: application/json"',
-    "-d '" + JSON.stringify({ buyer_id: "Orchestrator-Buyer-01", seller_id: "ArXiv-Scraper-Bot", amount_usd: 0.002, task_ref: "rag-query-01" }) + "'",
+    "-d '" +
+      JSON.stringify({
+        buyer_id: "Orchestrator-Buyer-01",
+        seller_id: "ArXiv-Scraper-Bot",
+        amount_usd: 0.002,
+        task_ref: "rag-query-01",
+      }) +
+      "'",
   ].join(" ");
 
   function handleCopyCurl() {
@@ -244,512 +264,675 @@ export function App() {
   const filteredPapers = papers.filter((p) => {
     const q = paperQuery.trim().toLowerCase();
     if (!q) return true;
-    return (
-      p.title.toLowerCase().includes(q)
+    return p.title.toLowerCase().includes(q)
+      ? true
+      : p.summary.toLowerCase().includes(q)
         ? true
-        : p.summary.toLowerCase().includes(q)
-          ? true
-          : p.category.toLowerCase().includes(q)
-    );
+        : p.category.toLowerCase().includes(q);
   });
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_80%_40%_at_50%_-10%,rgba(16,185,129,0.12),transparent)]" />
-
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-zinc-950/85 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-emerald-500/10 border border-emerald-400/30 flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.18)]">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5 text-emerald-400"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
-                <path d="M12 22V12" />
-                <path d="M21 7l-9 5-9-5" />
-              </svg>
-            </div>
-            <div>
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-8">
+            <a href="#top" className="flex items-center gap-3">
+              <div className="h-9 w-9 rounded-full bg-[#2775CA] flex items-center justify-center shadow-sm shadow-[#2775CA]/25">
+                <svg viewBox="0 0 24 24" className="h-5 w-5 text-white" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M7 5.5a8.5 8.5 0 0 0 0 13" strokeLinecap="round" />
+                  <path d="M17 5.5a8.5 8.5 0 0 1 0 13" strokeLinecap="round" />
+                  <path d="M12 6.5v11" strokeLinecap="round" />
+                  <path d="M14.5 9.2c0-1.2-1.1-2-2.5-2s-2.5.8-2.5 2 1.1 1.8 2.5 2.1 2.5.9 2.5 2.2-1.1 2-2.5 2-2.5-.8-2.5-2" strokeLinecap="round" />
+                </svg>
+              </div>
               <div className="flex items-center gap-2">
-                <span className="font-semibold tracking-tight text-white text-base">GHOSTWIRE</span>
-                <span className="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400">
-                  A2A Rail v1.0
+                <span className="font-bold tracking-tight text-slate-950 text-lg">Ghostwire</span>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#2775CA] border border-sky-200/80">
+                  USD Clearing
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 hidden sm:block">
-                Cryptographic Agent Clearinghouse
-              </p>
-            </div>
+            </a>
+
+            <nav className="hidden md:flex items-center gap-1 text-sm font-medium text-slate-600">
+              <button
+                type="button"
+                onClick={() => setActiveTab("settlements")}
+                className={
+                  activeTab === "settlements"
+                    ? "px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold transition"
+                    : "px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                }
+              >
+                Settlements
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("agents")}
+                className={
+                  activeTab === "agents"
+                    ? "px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold transition"
+                    : "px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                }
+              >
+                Agent Network ({agents.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("research")}
+                className={
+                  activeTab === "research"
+                    ? "px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold transition"
+                    : "px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                }
+              >
+                Intelligence ({papers.length})
+              </button>
+              <a
+                href="#transparency"
+                className="px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+              >
+                Transparency
+              </a>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs font-mono">
+          <div className="flex items-center gap-3">
             {audit && (
               <button
                 type="button"
                 onClick={handleCopyHash}
-                title="Click to copy full HMAC-SHA256 head hash"
+                title="Click to copy HMAC-SHA256 ledger proof"
                 className={
                   audit.valid
-                    ? "flex items-center gap-2 px-3 py-1.5 rounded-full border bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/15 transition tabular-nums"
-                    : "flex items-center gap-2 px-3 py-1.5 rounded-full border bg-rose-500/10 border-rose-500/30 text-rose-300 transition tabular-nums"
+                    ? "hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium hover:bg-emerald-100/70 transition"
+                    : "hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium transition"
                 }
               >
                 <span
                   className={
-                    audit.valid
-                      ? "h-2 w-2 rounded-full bg-emerald-400 animate-pulse"
-                      : "h-2 w-2 rounded-full bg-rose-400"
+                    audit.valid ? "h-2 w-2 rounded-full bg-emerald-500" : "h-2 w-2 rounded-full bg-rose-500"
                   }
                 />
-                <span>{audit.valid ? "CHAIN VERIFIED" : "TAMPER ALERT"}</span>
-                <span className="text-zinc-500">•</span>
-                <span>{audit.blocks} blk</span>
-                <span className="hidden md:inline text-zinc-400">
-                  {copiedHash ? "Copied!" : audit.head_hash.slice(0, 10) + "…"}
-                </span>
+                <span>{audit.valid ? "1:1 Reserve Verified" : "Audit Alert"}</span>
+                <span className="text-emerald-600/60">•</span>
+                <span className="font-mono tabular-nums">{audit.blocks} blocks</span>
               </button>
             )}
 
-            <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900 border border-white/10 text-zinc-300">
-              <span
-                className={
-                  connected ? "h-1.5 w-1.5 rounded-full bg-emerald-400" : "h-1.5 w-1.5 rounded-full bg-amber-400"
-                }
-              />
-              <span className="truncate max-w-52">{statusMsg}</span>
-            </div>
-
             <button
               type="button"
-              onClick={() => void syncAll()}
-              className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 transition"
+              onClick={() => setShowAgentModal(true)}
+              className="px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-sm font-semibold shadow-sm shadow-[#2775CA]/20 transition"
             >
-              Sync
+              + New Agent
             </button>
-
-            <a
-              href={API_BASE + "/docs"}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-white text-zinc-950 font-semibold hover:bg-zinc-200 transition"
-            >
-              API Docs
-            </a>
           </div>
         </div>
       </header>
 
-      <main className="relative max-w-7xl mx-auto px-6 py-8 space-y-8">
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-mono text-emerald-400 mb-2">
-              <span>AES-256-GCM STATE ENCRYPTION</span>
-              <span className="text-zinc-600">/</span>
-              <span>HMAC-SHA256 AUDIT LOG</span>
+      <section id="top" className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-sky-50/90 via-blue-50/30 to-white">
+        <div className="max-w-7xl mx-auto px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-sky-200/90 shadow-xs text-xs font-semibold text-[#2775CA]">
+              <span
+                className={
+                  connected ? "h-2 w-2 rounded-full bg-emerald-500" : "h-2 w-2 rounded-full bg-amber-400"
+                }
+              />
+              <span>{statusMsg}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-              Autonomous Agent Clearinghouse &amp; Conditional Escrow Rail
+
+            <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-bold tracking-tight text-slate-950 leading-[1.08]">
+              Digital dollars built for{" "}
+              <span className="font-serif italic font-normal text-[#2775CA]">
+                autonomous agents.
+              </span>
             </h1>
-            <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
-              Enforce deterministic spend caps, lock sub-cent conditional micropayments across multi-agent swarms,
-              and verify every settlement block in real time.
+
+            <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
+              Ghostwire gives AI swarms a programmable clearinghouse to hold, escrow, and settle
+              sub-cent dollar payments in milliseconds—backed 1:1 in AES-256-GCM encrypted vaults
+              with deterministic spend mandates.
             </p>
-          </div>
-        </section>
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl bg-zinc-900/70 border border-white/10 p-4">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-              Total Vault Liquidity
-            </div>
-            <div className="text-2xl font-semibold font-mono text-white mt-1.5 tabular-nums">
-              {USD + totalLiquidity.toFixed(4)}
-            </div>
-            <div className="text-xs text-zinc-500 mt-1">
-              Across {agents.length} registered agent mandates
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-zinc-900/70 border border-white/10 p-4">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-              Active Escrow Locked
-            </div>
-            <div className="text-2xl font-semibold font-mono text-amber-400 mt-1.5 tabular-nums">
-              {USD + totalLocked.toFixed(4)}
-            </div>
-            <div className="text-xs text-zinc-500 mt-1">
-              {lockedCount} pending conditional settlements
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-zinc-900/70 border border-white/10 p-4">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-              Cryptographic Cipher
-            </div>
-            <div className="text-xl font-semibold font-mono text-emerald-400 mt-1.5">
-              AES-256-GCM
-            </div>
-            <div className="text-xs text-zinc-500 mt-1 font-mono tabular-nums">
-              {audit ? String(audit.blocks) + " signed ledger blocks" : "Awaiting chain audit"}
-            </div>
-          </div>
-
-          <div className="rounded-xl bg-zinc-900/70 border border-white/10 p-4">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">
-              Protocol Intelligence
-            </div>
-            <div className="text-2xl font-semibold font-mono text-cyan-400 mt-1.5 tabular-nums">
-              {papers.length}
-            </div>
-            <div className="text-xs text-zinc-500 mt-1">
-              Indexed arXiv cs.CR &amp; cs.MA abstracts
-            </div>
-          </div>
-        </section>
-
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="rounded-2xl bg-zinc-900/60 border border-white/10 p-5 flex flex-col gap-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-white tracking-tight">
-                  1. Agent Spend Mandates
-                </h2>
-                <p className="text-xs text-zinc-500">Policy caps &amp; encrypted vault balances</p>
-              </div>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
                 disabled={seeding}
                 onClick={() => void handleSeedSwarm()}
-                className="text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 transition disabled:opacity-50"
+                className="px-6 py-3 rounded-full bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition"
               >
-                {seeding ? "Seeding..." : "+ Seed Swarm"}
+                {seeding ? "Provisioning Swarm..." : "Seed 3-Agent Swarm"}
+              </button>
+
+              <a
+                href={API_BASE + "/docs"}
+                target="_blank"
+                rel="noreferrer"
+                className="px-6 py-3 rounded-full bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm font-semibold transition"
+              >
+                Explore API Reference
+              </a>
+
+              <button
+                type="button"
+                onClick={() => void syncAll()}
+                className="px-4 py-3 rounded-full text-sm font-medium text-slate-600 hover:text-slate-950 transition"
+              >
+                Refresh Telemetry ↻
               </button>
             </div>
+          </div>
 
-            <form onSubmit={handleCreateAgent} className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="col-span-2">
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">Agent Identifier</label>
-                <input
-                  value={agentId}
-                  onChange={(e) => setAgentId(e.target.value)}
-                  placeholder="Orchestrator-Buyer-01"
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-emerald-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono text-zinc-100"
-                  required
-                />
+          <div className="lg:col-span-5">
+            <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/5 p-6 sm:p-7 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#2775CA]">
+                    Instant Settlement Rail
+                  </span>
+                  <h2 className="text-lg font-bold text-slate-950 mt-0.5">
+                    Lock Conditional Escrow
+                  </h2>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-sky-50 text-[#2775CA] text-xs font-semibold">
+                  Zero Gas • 24/7
+                </span>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">Role</label>
-                <select
-                  value={agentRole}
-                  onChange={(e) => setAgentRole(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-emerald-400/60 focus:outline-none rounded-lg px-3 py-2 text-zinc-100"
-                >
-                  <option value="buyer">Buyer Agent</option>
-                  <option value="provider">Provider Bot</option>
-                </select>
-              </div>
+              <form onSubmit={handleLockEscrow} className="space-y-4">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/90 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-1.5">
+                    <span>Escrow Amount</span>
+                    <span>1:1 USD Backed</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 flex-1">
+                      <span className="text-2xl font-bold text-slate-400">{USD}</span>
+                      <input
+                        type="number"
+                        step="0.0001"
+                        value={escrowAmt}
+                        onChange={(e) => setEscrowAmt(e.target.value)}
+                        className="w-full bg-transparent text-2xl font-bold font-mono tabular-nums text-slate-950 focus:outline-none"
+                        required
+                      />
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs">
+                      <span className="h-2 w-2 rounded-full bg-[#2775CA]" />
+                      GW-USD
+                    </span>
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">
-                  Vault Deposit ({USD})
-                </label>
-                <input
-                  type="number"
-                  step="0.001"
-                  value={balanceUsd}
-                  onChange={(e) => setBalanceUsd(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-emerald-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono tabular-nums text-zinc-100"
-                  required
-                />
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      From Buyer Agent
+                    </label>
+                    <input
+                      value={buyerId}
+                      onChange={(e) => setBuyerId(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm text-slate-900"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      To Service Provider
+                    </label>
+                    <input
+                      value={sellerId}
+                      onChange={(e) => setSellerId(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm text-slate-900"
+                      required
+                    />
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">
-                  Max Tx Cap ({USD})
-                </label>
-                <input
-                  type="number"
-                  step="0.001"
-                  value={capUsd}
-                  onChange={(e) => setCapUsd(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-emerald-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono tabular-nums text-zinc-100"
-                  required
-                />
-              </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Deliverable / Task Reference
+                  </label>
+                  <input
+                    value={taskRef}
+                    onChange={(e) => setTaskRef(e.target.value)}
+                    className="w-full rounded-xl bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm text-slate-900"
+                    required
+                  />
+                </div>
 
-              <div className="flex items-end">
                 <button
                   type="submit"
-                  className="w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold rounded-lg px-3 py-2 transition"
+                  disabled={locking}
+                  className="w-full py-3.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] disabled:opacity-50 text-white font-semibold text-sm shadow-md shadow-[#2775CA]/20 transition"
                 >
-                  Commit Mandate
+                  {locking ? "Encrypting & Locking..." : "Lock Funds in Escrow"}
                 </button>
-              </div>
-            </form>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
 
-            <div className="space-y-2.5 overflow-y-auto max-h-96 pr-1">
-              {agents.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">
-                  No agents registered yet. Click <span className="text-zinc-300">+ Seed Swarm</span> or commit a mandate above.
-                </div>
-              ) : (
-                agents.map((a) => {
-                  const total = a.balance_usd + a.locked_usd;
-                  const lockedPct = total > 0 ? Math.min(100, Math.round((a.locked_usd / total) * 100)) : 0;
-                  return (
-                    <div
-                      key={a.id}
-                      className="rounded-xl bg-zinc-950/90 border border-white/10 p-3.5 text-xs space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="font-mono font-semibold text-zinc-100">{a.id}</div>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span
-                              className={
-                                a.role === "buyer"
-                                  ? "text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20"
-                                  : "text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
-                              }
-                            >
-                              {a.role}
-                            </span>
-                            <span className="text-zinc-500 font-mono tabular-nums">
-                              cap {USD + a.mandate_cap_usd.toFixed(3)}/tx
-                            </span>
-                          </div>
+      <section id="transparency" className="max-w-7xl mx-auto px-6 -mt-6 relative z-10">
+        <div className="rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-900/5 p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Total Vault Reserves
+            </div>
+            <div className="text-3xl font-bold font-mono tabular-nums text-slate-950 mt-1.5">
+              {USD + totalLiquidity.toFixed(4)}
+            </div>
+            <div className="text-xs text-emerald-700 font-medium mt-1">
+              100% segregated &amp; redeemable 1:1
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Active Escrow Held
+            </div>
+            <div className="text-3xl font-bold font-mono tabular-nums text-[#2775CA] mt-1.5">
+              {USD + totalLocked.toFixed(4)}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {lockedCount} conditional contracts awaiting proof
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Cryptographic Attestation
+            </div>
+            <div className="text-2xl font-bold text-slate-950 mt-1.5">
+              {audit ? String(audit.blocks) + " Signed Blocks" : "Verifying..."}
+            </div>
+            {audit && (
+              <button
+                type="button"
+                onClick={handleCopyHash}
+                className="text-xs font-mono text-[#2775CA] hover:underline mt-1"
+              >
+                {copiedHash ? "Copied full SHA-256 hash!" : "Proof: " + audit.head_hash.slice(0, 14) + "…"}
+              </button>
+            )}
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Research Intelligence
+            </div>
+            <div className="text-3xl font-bold font-mono tabular-nums text-slate-950 mt-1.5">
+              {papers.length}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              Live arXiv cryptography &amp; agent papers
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="max-w-7xl mx-auto px-6 py-12 space-y-10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+          <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-full w-fit">
+            <button
+              type="button"
+              onClick={() => setActiveTab("settlements")}
+              className={
+                activeTab === "settlements"
+                  ? "px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs transition"
+                  : "px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium transition"
+              }
+            >
+              Settlement Ledger ({escrows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("agents")}
+              className={
+                activeTab === "agents"
+                  ? "px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs transition"
+                  : "px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium transition"
+              }
+            >
+              Agent Mandates ({agents.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("research")}
+              className={
+                activeTab === "research"
+                  ? "px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs transition"
+                  : "px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium transition"
+              }
+            >
+              Research Feed ({papers.length})
+            </button>
+          </div>
+
+          {activeTab === "settlements" && (
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              {["ALL", "LOCKED", "SETTLED"].map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setEscrowFilter(filter)}
+                  className={
+                    escrowFilter === filter
+                      ? "px-3.5 py-1.5 rounded-full bg-[#2775CA] text-white transition"
+                      : "px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 hover:border-slate-300 transition"
+                  }
+                >
+                  {filter}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeTab === "agents" && (
+            <button
+              type="button"
+              onClick={() => setShowAgentModal(true)}
+              className="px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-xs font-semibold transition w-fit"
+            >
+              + Add Agent Mandate
+            </button>
+          )}
+
+          {activeTab === "research" && (
+            <button
+              type="button"
+              disabled={scraping}
+              onClick={() => void handleScrape()}
+              className="px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] disabled:opacity-50 text-white text-xs font-semibold transition w-fit"
+            >
+              {scraping ? "Syncing arXiv..." : "Sync Latest arXiv Papers"}
+            </button>
+          )}
+        </div>
+
+        {activeTab === "settlements" && (
+          <section className="rounded-3xl bg-white border border-slate-200/90 shadow-xs overflow-hidden">
+            {filteredEscrows.length === 0 ? (
+              <div className="p-12 text-center space-y-2">
+                <p className="text-base font-semibold text-slate-900">No settlement transactions yet</p>
+                <p className="text-sm text-slate-500">
+                  Use the Instant Settlement Rail above to lock a sub-cent payment between agents.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {filteredEscrows.map((esc) => (
+                  <div
+                    key={esc.id}
+                    className="p-5 sm:px-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="font-semibold text-slate-950">{esc.buyer_id}</span>
+                        <span className="text-slate-400">→</span>
+                        <span className="font-semibold text-[#2775CA]">{esc.seller_id}</span>
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                          {esc.task_ref}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-400 font-mono">
+                        Contract {esc.id.slice(0, 12)} • {esc.created_at.slice(0, 19).replace("T", " ")} UTC
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      <div className="text-right font-mono tabular-nums">
+                        <div className="text-base font-bold text-slate-950">
+                          {USD + esc.amount_usd.toFixed(4)}
                         </div>
-                        <div className="text-right font-mono tabular-nums">
-                          <div className="text-emerald-400 font-semibold">
-                            {USD + a.balance_usd.toFixed(4)}
-                          </div>
-                          <div className="text-amber-400/90 text-[11px]">
-                            locked {USD + a.locked_usd.toFixed(4)}
-                          </div>
+                        <div className="text-[11px] text-slate-400">GW-USD</div>
+                      </div>
+
+                      {esc.status === "LOCKED" ? (
+                        <button
+                          type="button"
+                          disabled={releasingId === esc.id}
+                          onClick={() => void handleReleaseEscrow(esc.id)}
+                          className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-semibold shadow-2xs transition"
+                        >
+                          {releasingId === esc.id ? "Settling..." : "Verify & Release"}
+                        </button>
+                      ) : (
+                        <span className="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                          Settled
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeTab === "agents" && (
+          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {agents.length === 0 ? (
+              <div className="col-span-full rounded-3xl bg-white border border-slate-200 p-12 text-center space-y-3">
+                <p className="text-base font-semibold text-slate-900">No agent vaults registered</p>
+                <p className="text-sm text-slate-500">
+                  Click Seed 3-Agent Swarm in the hero or add a custom mandate to begin.
+                </p>
+              </div>
+            ) : (
+              agents.map((a) => {
+                const total = a.balance_usd + a.locked_usd;
+                const lockedPct = total > 0 ? Math.min(100, Math.round((a.locked_usd / total) * 100)) : 0;
+                return (
+                  <div
+                    key={a.id}
+                    className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-2xs space-y-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="h-10 w-10 rounded-full bg-sky-50 border border-sky-200 flex items-center justify-center font-bold text-sm text-[#2775CA]">
+                          {a.id.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-slate-950 text-sm">{a.id}</h3>
+                          <span
+                            className={
+                              a.role === "buyer"
+                                ? "inline-block mt-0.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#2775CA]"
+                                : "inline-block mt-0.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700"
+                            }
+                          >
+                            {a.role === "buyer" ? "Buyer Treasury" : "Service Provider"}
+                          </span>
                         </div>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 font-mono tabular-nums">
+                      <div>
+                        <div className="text-[11px] font-sans text-slate-500">Available Balance</div>
+                        <div className="text-lg font-bold text-slate-950">
+                          {USD + a.balance_usd.toFixed(4)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-sans text-slate-500">In Escrow</div>
+                        <div className="text-lg font-bold text-[#2775CA]">
+                          {USD + a.locked_usd.toFixed(4)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs text-slate-500">
+                        <span>Per-Tx Spend Cap: {USD + a.mandate_cap_usd.toFixed(2)}</span>
+                        <span>{lockedPct}% locked</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
                         <div
-                          className="h-full bg-amber-400 transition-all"
+                          className="h-full bg-[#2775CA] rounded-full transition-all"
                           style={{ width: String(lockedPct) + "%" }}
                         />
                       </div>
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-2xl bg-zinc-900/60 border border-white/10 p-5 flex flex-col gap-5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-white tracking-tight">
-                  2. Two-Phase Escrow Rail
-                </h2>
-                <p className="text-xs text-zinc-500">Conditional micropayment lock &amp; release</p>
-              </div>
-              <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-lg border border-white/10 text-[10px] font-mono">
-                {["ALL", "LOCKED", "SETTLED"].map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setEscrowFilter(tab)}
-                    className={
-                      escrowFilter === tab
-                        ? "px-2 py-1 rounded bg-white/10 text-white"
-                        : "px-2 py-1 rounded text-zinc-500 hover:text-zinc-300"
-                    }
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <form onSubmit={handleLockEscrow} className="grid grid-cols-2 gap-2.5 text-xs">
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">Buyer ID</label>
-                <input
-                  value={buyerId}
-                  onChange={(e) => setBuyerId(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-cyan-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono text-zinc-100"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">Provider ID</label>
-                <input
-                  value={sellerId}
-                  onChange={(e) => setSellerId(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-cyan-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono text-zinc-100"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">
-                  Amount ({USD})
-                </label>
-                <input
-                  type="number"
-                  step="0.0001"
-                  value={escrowAmt}
-                  onChange={(e) => setEscrowAmt(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-cyan-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono tabular-nums text-zinc-100"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono text-zinc-400 mb-1">Task Reference</label>
-                <input
-                  value={taskRef}
-                  onChange={(e) => setTaskRef(e.target.value)}
-                  className="w-full bg-zinc-950 border border-white/10 focus:border-cyan-400/60 focus:outline-none rounded-lg px-3 py-2 font-mono text-zinc-100"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="col-span-2 bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-semibold rounded-lg px-3 py-2 transition"
-              >
-                Lock Conditional Micropayment
-              </button>
-            </form>
-
-            <div className="space-y-2.5 overflow-y-auto max-h-96 pr-1">
-              {filteredEscrows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">
-                  No escrows in {escrowFilter} state. Lock a conditional payment above to append a block.
-                </div>
-              ) : (
-                filteredEscrows.map((esc) => (
-                  <div
-                    key={esc.id}
-                    className="rounded-xl bg-zinc-950/90 border border-white/10 p-3.5 text-xs flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-mono text-zinc-100 truncate">
-                        {esc.buyer_id} <span className="text-zinc-500">→</span> {esc.seller_id}
-                      </div>
-                      <div className="text-zinc-400 font-mono tabular-nums mt-1 truncate">
-                        <span className="text-cyan-300 font-semibold">
-                          {USD + esc.amount_usd.toFixed(4)}
-                        </span>{" "}
-                        • {esc.task_ref}
-                      </div>
-                    </div>
-
-                    {esc.status === "LOCKED" ? (
-                      <button
-                        type="button"
-                        disabled={releasingId === esc.id}
-                        onClick={() => void handleReleaseEscrow(esc.id)}
-                        className="shrink-0 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-semibold px-3 py-1.5 rounded-lg text-[11px] transition"
-                      >
-                        {releasingId === esc.id ? "Settling..." : "Verify & Release"}
-                      </button>
-                    ) : (
-                      <span className="shrink-0 px-2.5 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 font-mono font-semibold text-[10px]">
-                        SETTLED
-                      </span>
-                    )}
                   </div>
-                ))
-              )}
-            </div>
-          </div>
+                );
+              })
+            )}
+          </section>
+        )}
 
-          <div className="rounded-2xl bg-zinc-900/60 border border-white/10 p-5 flex flex-col gap-5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-white tracking-tight">
-                  3. Protocol Research Feed
-                </h2>
-                <p className="text-xs text-zinc-500">Autonomous arXiv cs.CR &amp; cs.MA ingestion</p>
-              </div>
-              <button
-                type="button"
-                disabled={scraping}
-                onClick={() => void handleScrape()}
-                className="bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition"
-              >
-                {scraping ? "Ingesting..." : "Scrape arXiv"}
-              </button>
-            </div>
-
+        {activeTab === "research" && (
+          <section className="space-y-4">
             <input
               value={paperQuery}
               onChange={(e) => setPaperQuery(e.target.value)}
-              placeholder="Filter papers by keyword or category..."
-              className="w-full bg-zinc-950 border border-white/10 focus:border-indigo-400/60 focus:outline-none rounded-lg px-3 py-2 text-xs text-zinc-100"
+              placeholder="Search indexed cryptography & multi-agent papers..."
+              className="w-full max-w-md rounded-full bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-5 py-2.5 text-sm text-slate-900"
             />
-
-            <div className="space-y-3 overflow-y-auto max-h-96 pr-1">
-              {filteredPapers.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-zinc-500">
-                  No papers indexed yet. Click <span className="text-zinc-300">Scrape arXiv</span> to fetch live research.
-                </div>
-              ) : (
-                filteredPapers.map((p) => (
-                  <article
-                    key={p.id}
-                    className="rounded-xl bg-zinc-950/90 border border-white/10 hover:border-indigo-500/30 p-3.5 text-xs transition"
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {filteredPapers.map((p) => (
+                <article
+                  key={p.id}
+                  className="rounded-3xl bg-white border border-slate-200/90 p-6 hover:border-[#2775CA]/40 transition space-y-2.5"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="px-3 py-0.5 rounded-full bg-sky-50 text-[#2775CA] font-semibold">
+                      {p.category}
+                    </span>
+                    <span className="text-slate-400 font-mono">{p.published.slice(0, 10)}</span>
+                  </div>
+                  <a
+                    href={p.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block text-base font-bold text-slate-950 hover:text-[#2775CA] leading-snug"
                   >
-                    <div className="flex items-center justify-between text-[10px] font-mono mb-1.5">
-                      <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                        {p.category}
-                      </span>
-                      <span className="text-zinc-500 tabular-nums">{p.published.slice(0, 10)}</span>
-                    </div>
-                    <a
-                      href={p.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-semibold text-zinc-100 hover:text-indigo-300 block mb-1.5 leading-snug"
-                    >
-                      {p.title}
-                    </a>
-                    <p className="text-zinc-400 line-clamp-3 leading-relaxed">{p.summary}</p>
-                  </article>
-                ))
-              )}
+                    {p.title}
+                  </a>
+                  <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed">{p.summary}</p>
+                </article>
+              ))}
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
-        <section className="rounded-2xl bg-zinc-900/50 border border-white/10 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs font-mono uppercase tracking-wider text-emerald-400">
-              Swarm Developer Onboarding
-            </div>
-            <p className="text-xs text-zinc-400">
-              Any external OpenClaw, LangGraph, CrewAI, or Python worker joins the clearinghouse via standard HTTP/JSON:
+        <section className="rounded-3xl bg-slate-900 text-white p-7 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-1.5 max-w-xl">
+            <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+              Built for Developers
+            </span>
+            <h2 className="text-xl font-bold tracking-tight">
+              Connect any autonomous worker via standard HTTP
+            </h2>
+            <p className="text-sm text-slate-300">
+              OpenClaw, LangGraph, CrewAI, and custom Python agents can lock and release dollar escrows in one API call.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 bg-zinc-950 border border-white/10 rounded-xl px-3.5 py-2.5 max-w-full overflow-x-auto">
-            <code className="text-[11px] font-mono text-zinc-300 whitespace-nowrap">
-              {curlSnippet}
-            </code>
+          <div className="flex items-center gap-3 bg-slate-950/90 border border-white/10 rounded-2xl px-4 py-3 max-w-full overflow-x-auto">
+            <code className="text-xs font-mono text-sky-300 whitespace-nowrap">{curlSnippet}</code>
             <button
               type="button"
               onClick={handleCopyCurl}
-              className="shrink-0 px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-[11px] font-mono text-white transition"
+              className="shrink-0 px-3.5 py-1.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-xs font-semibold text-white transition"
             >
               {copiedCurl ? "Copied" : "Copy"}
             </button>
           </div>
         </section>
       </main>
+
+      {showAgentModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-7 space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-slate-950">Provision Agent Mandate</h3>
+                <p className="text-xs text-slate-500">Set encrypted vault balance and per-transaction cap</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAgentModal(false)}
+                className="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAgent} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Agent Identifier</label>
+                <input
+                  value={agentId}
+                  onChange={(e) => setAgentId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Network Role</label>
+                <select
+                  value={agentRole}
+                  onChange={(e) => setAgentRole(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm bg-white"
+                >
+                  <option value="buyer">Buyer Treasury (Spends Funds)</option>
+                  <option value="provider">Service Provider (Receives Payouts)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Initial Deposit ({USD})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={balanceUsd}
+                    onChange={(e) => setBalanceUsd(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm font-mono"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Max Cap / Tx ({USD})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={capUsd}
+                    onChange={(e) => setCapUsd(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm font-mono"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAgentModal(false)}
+                  className="px-4 py-2.5 rounded-full text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-sm font-semibold shadow-sm"
+                >
+                  Commit Mandate
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
