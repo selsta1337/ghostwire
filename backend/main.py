@@ -1,0 +1,102 @@
+import asyncio
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from backend.ledger import HighSpeedLedger
+from backend.scraper import list_papers, scrape_arxiv_papers
+
+ledger = HighSpeedLedger()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    worker = asyncio.create_task(ledger.batch_writer_loop())
+    try:
+        yield
+    finally:
+        worker.cancel()
+
+
+app = FastAPI(title="Ghostwire A2A Payment & Research Engine", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class AgentCreate(BaseModel):
+    id: str = Field(..., min_length=2, max_length=64)
+    role: str = Field(default="buyer")
+    balance_usd: float = Field(default=10.0, ge=0)
+    mandate_cap_usd: float = Field(default=1.0, gt=0)
+
+
+class EscrowLockRequest(BaseModel):
+    buyer_id: str
+    seller_id: str
+    amount_usd: float = Field(..., gt=0)
+    task_ref: str = Field(default="a2a-inference-call")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "engine": "sqlite-wal-aes256gcm-hmac"}
+
+
+@app.get("/ledger/verify")
+def verify_ledger():
+    return ledger.verify_chain_integrity()
+
+
+@app.get("/agents")
+def get_agents():
+    return ledger.list_agents()
+
+
+@app.post("/agents")
+async def create_agent(body: AgentCreate):
+    try:
+        return await ledger.submit("create_agent", body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/escrows")
+def get_escrows():
+    return ledger.list_escrows()
+
+
+@app.post("/escrow/lock")
+async def lock_escrow(body: EscrowLockRequest):
+    try:
+        return await ledger.submit("lock_escrow", body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/escrow/{escrow_id}/release")
+async def release_escrow(escrow_id: str):
+    try:
+        return await ledger.submit("release_escrow", {"escrow_id": escrow_id})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/research")
+def get_research():
+    return list_papers(ledger.conn)
+
+
+@app.post("/research/scrape")
+async def trigger_scrape():
+    try:
+        papers = await scrape_arxiv_papers(ledger.conn)
+        return {"fetched": len(papers), "papers": list_papers(ledger.conn)}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="arXiv scrape failed: " + str(exc)) from exc
