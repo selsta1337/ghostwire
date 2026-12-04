@@ -5,3 +5,7 @@
 __pycache__/
 .venv/
 memory/
+node_modules/
+.next/
+out/
+.env*.local
