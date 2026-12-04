@@ -220,10 +220,12 @@ export function App() {
     setTimeout(() => setCopiedHash(false), 1800);
   }
 
-  const curlSnippet =
-    "curl -X POST " +
-    API_BASE +
-    '/escrow/lock -H "Content-Type: application/json" -d '{"buyer_id":"Orchestrator-Buyer-01","seller_id":"ArXiv-Scraper-Bot","amount_usd":0.002,"task_ref":"rag-query-01"}'';
+  const curlSnippet = [
+    "curl -X POST",
+    API_BASE + "/escrow/lock",
+    '-H "Content-Type: application/json"',
+    "-d '" + JSON.stringify({ buyer_id: "Orchestrator-Buyer-01", seller_id: "ArXiv-Scraper-Bot", amount_usd: 0.002, task_ref: "rag-query-01" }) + "'",
+  ].join(" ");
 
   function handleCopyCurl() {
     void navigator.clipboard.writeText(curlSnippet);
