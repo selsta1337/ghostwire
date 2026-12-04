@@ -6,6 +6,23 @@ const API_BASE = import.meta.env.VITE_API_URL
 
 const USD = String.fromCharCode(36);
 
+type HapticStyle = "light" | "medium" | "success" | "error";
+
+function triggerHaptic(style: HapticStyle) {
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") {
+    return;
+  }
+  if (style === "light") {
+    navigator.vibrate(8);
+  } else if (style === "medium") {
+    navigator.vibrate(18);
+  } else if (style === "success") {
+    navigator.vibrate([12, 35, 22]);
+  } else {
+    navigator.vibrate([35, 30, 35]);
+  }
+}
+
 interface Agent {
   id: string;
   role: string;
@@ -125,6 +142,7 @@ export function App() {
 
   async function handleCreateAgent(e: FormEvent) {
     e.preventDefault();
+    triggerHaptic("medium");
     const res = await fetch(API_BASE + "/agents", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -136,17 +154,20 @@ export function App() {
       }),
     });
     if (res.ok) {
+      triggerHaptic("success");
       setStatusMsg("Vault mandate provisioned for " + agentId.trim());
       setShowAgentModal(false);
       setActiveTab("agents");
       await syncAll();
     } else {
+      triggerHaptic("error");
       const err = (await res.json()) as ApiError;
       setStatusMsg("Mandate rejected: " + (err.detail ?? "Request failed"));
     }
   }
 
   async function handleSeedSwarm() {
+    triggerHaptic("medium");
     setSeeding(true);
     setStatusMsg("Provisioning 3-agent swarm vaults...");
     try {
@@ -162,6 +183,7 @@ export function App() {
           body: JSON.stringify(preset),
         });
       }
+      triggerHaptic("success");
       setStatusMsg("3 swarm agents provisioned and funded");
       await syncAll();
     } finally {
@@ -171,6 +193,7 @@ export function App() {
 
   async function handleLockEscrow(e: FormEvent) {
     e.preventDefault();
+    triggerHaptic("medium");
     setLocking(true);
     try {
       const res = await fetch(API_BASE + "/escrow/lock", {
@@ -184,10 +207,12 @@ export function App() {
         }),
       });
       if (res.ok) {
+        triggerHaptic("success");
         setStatusMsg("Locked " + USD + escrowAmt + " in 1:1 encrypted escrow");
         setActiveTab("settlements");
         await syncAll();
       } else {
+        triggerHaptic("error");
         const err = (await res.json()) as ApiError;
         setStatusMsg("Escrow blocked: " + (err.detail ?? "Policy check failed"));
       }
@@ -197,12 +222,16 @@ export function App() {
   }
 
   async function handleReleaseEscrow(id: string) {
+    triggerHaptic("medium");
     setReleasingId(id);
     try {
       const res = await fetch(API_BASE + "/escrow/" + id + "/release", { method: "POST" });
       if (res.ok) {
+        triggerHaptic("success");
         setStatusMsg("Verified & settled escrow " + id.slice(0, 8));
         await syncAll();
+      } else {
+        triggerHaptic("error");
       }
     } finally {
       setReleasingId("");
@@ -210,6 +239,7 @@ export function App() {
   }
 
   async function handleScrape() {
+    triggerHaptic("medium");
     setScraping(true);
     setStatusMsg("Syncing latest arXiv cs.CR & cs.MA papers...");
     try {
@@ -217,9 +247,12 @@ export function App() {
       if (res.ok) {
         const data = (await res.json()) as { fetched: number; papers: Paper[] };
         setPapers(data.papers);
+        triggerHaptic("success");
         setStatusMsg("Indexed " + String(data.fetched) + " research papers");
         setActiveTab("research");
         await syncAll();
+      } else {
+        triggerHaptic("error");
       }
     } finally {
       setScraping(false);
@@ -228,6 +261,7 @@ export function App() {
 
   function handleCopyHash() {
     if (!audit) return;
+    triggerHaptic("light");
     void navigator.clipboard.writeText(audit.head_hash);
     setCopiedHash(true);
     setTimeout(() => setCopiedHash(false), 1800);
@@ -248,6 +282,7 @@ export function App() {
   ].join(" ");
 
   function handleCopyCurl() {
+    triggerHaptic("light");
     void navigator.clipboard.writeText(curlSnippet);
     setCopiedCurl(true);
     setTimeout(() => setCopiedCurl(false), 1800);
@@ -272,12 +307,16 @@ export function App() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans overflow-x-clip">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-6 h-18 flex items-center justify-between gap-4">
           <div className="flex items-center gap-8">
-            <a href="#top" className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-full bg-[#2775CA] flex items-center justify-center shadow-sm shadow-[#2775CA]/25">
+            <a
+              href="#top"
+              onClick={() => triggerHaptic("light")}
+              className="group flex items-center gap-3"
+            >
+              <div className="h-9 w-9 rounded-full bg-[#2775CA] flex items-center justify-center shadow-sm shadow-[#2775CA]/25 group-hover:scale-105 group-hover:shadow-md group-hover:shadow-[#2775CA]/35 transition-all duration-200">
                 <svg viewBox="0 0 24 24" className="h-5 w-5 text-white" fill="none" stroke="currentColor" strokeWidth="2.2">
                   <path d="M7 5.5a8.5 8.5 0 0 0 0 13" strokeLinecap="round" />
                   <path d="M17 5.5a8.5 8.5 0 0 1 0 13" strokeLinecap="round" />
@@ -286,7 +325,9 @@ export function App() {
                 </svg>
               </div>
               <div className="flex items-center gap-2">
-                <span className="font-bold tracking-tight text-slate-950 text-lg">Ghostwire</span>
+                <span className="font-bold tracking-tight text-slate-950 text-lg group-hover:text-[#2775CA] transition-colors">
+                  Ghostwire
+                </span>
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#2775CA] border border-sky-200/80">
                   USD Clearing
                 </span>
@@ -296,40 +337,50 @@ export function App() {
             <nav className="hidden md:flex items-center gap-1 text-sm font-medium text-slate-600">
               <button
                 type="button"
-                onClick={() => setActiveTab("settlements")}
+                onClick={() => {
+                  triggerHaptic("light");
+                  setActiveTab("settlements");
+                }}
                 className={
                   activeTab === "settlements"
-                    ? "px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold transition"
-                    : "px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                    ? "gw-tactile px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold"
+                    : "gw-tactile px-3.5 py-1.5 rounded-full hover:bg-slate-100/70 hover:text-slate-950"
                 }
               >
                 Settlements
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("agents")}
+                onClick={() => {
+                  triggerHaptic("light");
+                  setActiveTab("agents");
+                }}
                 className={
                   activeTab === "agents"
-                    ? "px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold transition"
-                    : "px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                    ? "gw-tactile px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold"
+                    : "gw-tactile px-3.5 py-1.5 rounded-full hover:bg-slate-100/70 hover:text-slate-950"
                 }
               >
                 Agent Network ({agents.length})
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("research")}
+                onClick={() => {
+                  triggerHaptic("light");
+                  setActiveTab("research");
+                }}
                 className={
                   activeTab === "research"
-                    ? "px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold transition"
-                    : "px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                    ? "gw-tactile px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-950 font-semibold"
+                    : "gw-tactile px-3.5 py-1.5 rounded-full hover:bg-slate-100/70 hover:text-slate-950"
                 }
               >
                 Intelligence ({papers.length})
               </button>
               <a
                 href="#transparency"
-                className="px-3.5 py-1.5 rounded-full hover:text-slate-950 transition"
+                onClick={() => triggerHaptic("light")}
+                className="gw-tactile px-3.5 py-1.5 rounded-full hover:bg-slate-100/70 hover:text-slate-950"
               >
                 Transparency
               </a>
@@ -344,13 +395,15 @@ export function App() {
                 title="Click to copy HMAC-SHA256 ledger proof"
                 className={
                   audit.valid
-                    ? "hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium hover:bg-emerald-100/70 transition"
-                    : "hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium transition"
+                    ? "gw-tactile hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium hover:bg-emerald-100/80 hover:border-emerald-300"
+                    : "gw-tactile hidden sm:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
                 }
               >
                 <span
                   className={
-                    audit.valid ? "h-2 w-2 rounded-full bg-emerald-500" : "h-2 w-2 rounded-full bg-rose-500"
+                    audit.valid
+                      ? "h-2 w-2 rounded-full bg-emerald-500 animate-pulse"
+                      : "h-2 w-2 rounded-full bg-rose-500"
                   }
                 />
                 <span>{audit.valid ? "1:1 Reserve Verified" : "Audit Alert"}</span>
@@ -361,8 +414,11 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setShowAgentModal(true)}
-              className="px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-sm font-semibold shadow-sm shadow-[#2775CA]/20 transition"
+              onClick={() => {
+                triggerHaptic("light");
+                setShowAgentModal(true);
+              }}
+              className="gw-tactile gw-shimmer-btn px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-sm font-semibold shadow-sm shadow-[#2775CA]/25 hover:shadow-md hover:shadow-[#2775CA]/30"
             >
               + New Agent
             </button>
@@ -370,13 +426,19 @@ export function App() {
         </div>
       </header>
 
-      <section id="top" className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-sky-50/90 via-blue-50/30 to-white">
-        <div className="max-w-7xl mx-auto px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+      <section id="top" className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-sky-50/90 via-blue-50/40 to-white">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="gw-blob-1 absolute -top-28 -left-24 h-[440px] w-[440px] bg-[#2775CA]/18 blur-3xl" />
+          <div className="gw-blob-2 absolute top-12 right-[18%] h-[420px] w-[420px] bg-sky-400/18 blur-3xl" />
+          <div className="gw-blob-3 absolute -bottom-28 left-[32%] h-[360px] w-[360px] bg-indigo-400/14 blur-3xl" />
+        </div>
+
+        <div className="relative max-w-7xl mx-auto px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-sky-200/90 shadow-xs text-xs font-semibold text-[#2775CA]">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-xs border border-sky-200/90 shadow-xs text-xs font-semibold text-[#2775CA]">
               <span
                 className={
-                  connected ? "h-2 w-2 rounded-full bg-emerald-500" : "h-2 w-2 rounded-full bg-amber-400"
+                  connected ? "h-2 w-2 rounded-full bg-emerald-500 animate-pulse" : "h-2 w-2 rounded-full bg-amber-400"
                 }
               />
               <span>{statusMsg}</span>
@@ -400,32 +462,44 @@ export function App() {
                 type="button"
                 disabled={seeding}
                 onClick={() => void handleSeedSwarm()}
-                className="px-6 py-3 rounded-full bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm transition"
+                className="gw-tactile gw-shimmer-btn group inline-flex items-center gap-2 px-6 py-3 rounded-full bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-semibold shadow-sm hover:shadow-lg hover:shadow-slate-950/20"
               >
-                {seeding ? "Provisioning Swarm..." : "Seed 3-Agent Swarm"}
+                <span>{seeding ? "Provisioning Swarm..." : "Seed 3-Agent Swarm"}</span>
+                <span className="inline-block transition-transform duration-200 group-hover:translate-x-1">
+                  →
+                </span>
               </button>
 
               <a
                 href={API_BASE + "/docs"}
                 target="_blank"
                 rel="noreferrer"
-                className="px-6 py-3 rounded-full bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm font-semibold transition"
+                onClick={() => triggerHaptic("light")}
+                className="gw-tactile px-6 py-3 rounded-full bg-white/90 hover:bg-white border border-slate-300 hover:border-[#2775CA]/50 text-slate-800 hover:text-[#2775CA] text-sm font-semibold shadow-2xs hover:shadow-md"
               >
                 Explore API Reference
               </a>
 
               <button
                 type="button"
-                onClick={() => void syncAll()}
-                className="px-4 py-3 rounded-full text-sm font-medium text-slate-600 hover:text-slate-950 transition"
+                onClick={() => {
+                  triggerHaptic("light");
+                  void syncAll();
+                }}
+                className="gw-tactile group inline-flex items-center gap-1.5 px-4 py-3 rounded-full text-sm font-medium text-slate-600 hover:text-[#2775CA]"
               >
-                Refresh Telemetry ↻
+                <span>Refresh Telemetry</span>
+                <span className="inline-block transition-transform duration-300 group-hover:rotate-180">
+                  ↻
+                </span>
               </button>
             </div>
           </div>
 
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/5 p-6 sm:p-7 space-y-5">
+          <div className="lg:col-span-5 relative">
+            <div aria-hidden="true" className="gw-blob-2 pointer-events-none absolute -inset-4 rounded-full bg-gradient-to-tr from-[#2775CA]/20 via-sky-300/20 to-indigo-300/20 blur-2xl" />
+
+            <div className="gw-card-hover relative rounded-3xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-xl shadow-slate-900/5 p-6 sm:p-7 space-y-5">
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-[#2775CA]">
@@ -435,20 +509,22 @@ export function App() {
                     Lock Conditional Escrow
                   </h2>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-sky-50 text-[#2775CA] text-xs font-semibold">
+                <span className="px-3 py-1 rounded-full bg-sky-50 text-[#2775CA] text-xs font-semibold border border-sky-200/70">
                   Zero Gas • 24/7
                 </span>
               </div>
 
               <form onSubmit={handleLockEscrow} className="space-y-4">
-                <div className="rounded-2xl bg-slate-50 border border-slate-200/90 p-4">
+                <div className="group rounded-2xl bg-slate-50/90 hover:bg-sky-50/40 border border-slate-200/90 hover:border-[#2775CA]/40 focus-within:border-[#2775CA] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#2775CA]/10 p-4 transition-all duration-200">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-1.5">
                     <span>Escrow Amount</span>
                     <span>1:1 USD Backed</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-1.5 flex-1">
-                      <span className="text-2xl font-bold text-slate-400">{USD}</span>
+                      <span className="text-2xl font-bold text-slate-400 group-focus-within:text-[#2775CA] transition-colors">
+                        {USD}
+                      </span>
                       <input
                         type="number"
                         step="0.0001"
@@ -473,7 +549,7 @@ export function App() {
                     <input
                       value={buyerId}
                       onChange={(e) => setBuyerId(e.target.value)}
-                      className="w-full rounded-xl bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm text-slate-900"
+                      className="w-full rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900 transition-all"
                       required
                     />
                   </div>
@@ -484,7 +560,7 @@ export function App() {
                     <input
                       value={sellerId}
                       onChange={(e) => setSellerId(e.target.value)}
-                      className="w-full rounded-xl bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm text-slate-900"
+                      className="w-full rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900 transition-all"
                       required
                     />
                   </div>
@@ -497,7 +573,7 @@ export function App() {
                   <input
                     value={taskRef}
                     onChange={(e) => setTaskRef(e.target.value)}
-                    className="w-full rounded-xl bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm text-slate-900"
+                    className="w-full rounded-xl bg-white border border-slate-300 hover:border-slate-400 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900 transition-all"
                     required
                   />
                 </div>
@@ -505,9 +581,12 @@ export function App() {
                 <button
                   type="submit"
                   disabled={locking}
-                  className="w-full py-3.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] disabled:opacity-50 text-white font-semibold text-sm shadow-md shadow-[#2775CA]/20 transition"
+                  className="gw-tactile gw-shimmer-btn group w-full py-3.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] disabled:opacity-50 text-white font-semibold text-sm shadow-md shadow-[#2775CA]/25 hover:shadow-xl hover:shadow-[#2775CA]/30 flex items-center justify-center gap-2"
                 >
-                  {locking ? "Encrypting & Locking..." : "Lock Funds in Escrow"}
+                  <span>{locking ? "Encrypting & Locking..." : "Lock Funds in Escrow"}</span>
+                  <span className="inline-block transition-transform duration-200 group-hover:translate-x-1">
+                    →
+                  </span>
                 </button>
               </form>
             </div>
@@ -516,57 +595,69 @@ export function App() {
       </section>
 
       <section id="transparency" className="max-w-7xl mx-auto px-6 -mt-6 relative z-10">
-        <div className="rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-900/5 p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Total Vault Reserves
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="gw-card-hover group rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-900/5 p-6">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Total Vault Reserves
+              </span>
+              <span className="h-2 w-2 rounded-full bg-emerald-500 group-hover:scale-150 transition-transform" />
             </div>
-            <div className="text-3xl font-bold font-mono tabular-nums text-slate-950 mt-1.5">
+            <div className="text-3xl font-bold font-mono tabular-nums text-slate-950 mt-2">
               {USD + totalLiquidity.toFixed(4)}
             </div>
-            <div className="text-xs text-emerald-700 font-medium mt-1">
+            <div className="text-xs text-emerald-700 font-medium mt-1.5">
               100% segregated &amp; redeemable 1:1
             </div>
           </div>
 
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Active Escrow Held
+          <div className="gw-card-hover group rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-900/5 p-6">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Active Escrow Held
+              </span>
+              <span className="h-2 w-2 rounded-full bg-[#2775CA] group-hover:scale-150 transition-transform" />
             </div>
-            <div className="text-3xl font-bold font-mono tabular-nums text-[#2775CA] mt-1.5">
+            <div className="text-3xl font-bold font-mono tabular-nums text-[#2775CA] mt-2">
               {USD + totalLocked.toFixed(4)}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               {lockedCount} conditional contracts awaiting proof
             </div>
           </div>
 
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Cryptographic Attestation
+          <div className="gw-card-hover group rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-900/5 p-6">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Cryptographic Attestation
+              </span>
+              <span className="h-2 w-2 rounded-full bg-sky-400 group-hover:scale-150 transition-transform" />
             </div>
-            <div className="text-2xl font-bold text-slate-950 mt-1.5">
+            <div className="text-2xl font-bold text-slate-950 mt-2">
               {audit ? String(audit.blocks) + " Signed Blocks" : "Verifying..."}
             </div>
             {audit && (
               <button
                 type="button"
                 onClick={handleCopyHash}
-                className="text-xs font-mono text-[#2775CA] hover:underline mt-1"
+                className="gw-tactile text-xs font-mono text-[#2775CA] hover:underline mt-1.5 inline-block"
               >
                 {copiedHash ? "Copied full SHA-256 hash!" : "Proof: " + audit.head_hash.slice(0, 14) + "…"}
               </button>
             )}
           </div>
 
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Research Intelligence
+          <div className="gw-card-hover group rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-900/5 p-6">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Research Intelligence
+              </span>
+              <span className="h-2 w-2 rounded-full bg-indigo-500 group-hover:scale-150 transition-transform" />
             </div>
-            <div className="text-3xl font-bold font-mono tabular-nums text-slate-950 mt-1.5">
+            <div className="text-3xl font-bold font-mono tabular-nums text-slate-950 mt-2">
               {papers.length}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               Live arXiv cryptography &amp; agent papers
             </div>
           </div>
@@ -578,33 +669,42 @@ export function App() {
           <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-full w-fit">
             <button
               type="button"
-              onClick={() => setActiveTab("settlements")}
+              onClick={() => {
+                triggerHaptic("light");
+                setActiveTab("settlements");
+              }}
               className={
                 activeTab === "settlements"
-                  ? "px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs transition"
-                  : "px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium transition"
+                  ? "gw-tactile px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs"
+                  : "gw-tactile px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium"
               }
             >
               Settlement Ledger ({escrows.length})
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("agents")}
+              onClick={() => {
+                triggerHaptic("light");
+                setActiveTab("agents");
+              }}
               className={
                 activeTab === "agents"
-                  ? "px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs transition"
-                  : "px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium transition"
+                  ? "gw-tactile px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs"
+                  : "gw-tactile px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium"
               }
             >
               Agent Mandates ({agents.length})
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("research")}
+              onClick={() => {
+                triggerHaptic("light");
+                setActiveTab("research");
+              }}
               className={
                 activeTab === "research"
-                  ? "px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs transition"
-                  : "px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium transition"
+                  ? "gw-tactile px-5 py-2 rounded-full bg-white text-slate-950 text-sm font-semibold shadow-2xs"
+                  : "gw-tactile px-5 py-2 rounded-full text-slate-600 hover:text-slate-950 text-sm font-medium"
               }
             >
               Research Feed ({papers.length})
@@ -617,11 +717,14 @@ export function App() {
                 <button
                   key={filter}
                   type="button"
-                  onClick={() => setEscrowFilter(filter)}
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setEscrowFilter(filter);
+                  }}
                   className={
                     escrowFilter === filter
-                      ? "px-3.5 py-1.5 rounded-full bg-[#2775CA] text-white transition"
-                      : "px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 hover:border-slate-300 transition"
+                      ? "gw-tactile px-3.5 py-1.5 rounded-full bg-[#2775CA] text-white shadow-2xs"
+                      : "gw-tactile px-3.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 hover:border-[#2775CA]/40 hover:text-[#2775CA]"
                   }
                 >
                   {filter}
@@ -633,8 +736,11 @@ export function App() {
           {activeTab === "agents" && (
             <button
               type="button"
-              onClick={() => setShowAgentModal(true)}
-              className="px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-xs font-semibold transition w-fit"
+              onClick={() => {
+                triggerHaptic("light");
+                setShowAgentModal(true);
+              }}
+              className="gw-tactile gw-shimmer-btn px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-xs font-semibold w-fit shadow-xs"
             >
               + Add Agent Mandate
             </button>
@@ -645,7 +751,7 @@ export function App() {
               type="button"
               disabled={scraping}
               onClick={() => void handleScrape()}
-              className="px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] disabled:opacity-50 text-white text-xs font-semibold transition w-fit"
+              className="gw-tactile gw-shimmer-btn px-4 py-2 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] disabled:opacity-50 text-white text-xs font-semibold w-fit shadow-xs"
             >
               {scraping ? "Syncing arXiv..." : "Sync Latest arXiv Papers"}
             </button>
@@ -666,14 +772,16 @@ export function App() {
                 {filteredEscrows.map((esc) => (
                   <div
                     key={esc.id}
-                    className="p-5 sm:px-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition"
+                    className="group p-5 sm:px-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-sky-50/40 transition-colors duration-200"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <span className="font-semibold text-slate-950">{esc.buyer_id}</span>
-                        <span className="text-slate-400">→</span>
+                        <span className="text-slate-400 inline-block transition-transform duration-200 group-hover:translate-x-1 group-hover:text-[#2775CA]">
+                          →
+                        </span>
                         <span className="font-semibold text-[#2775CA]">{esc.seller_id}</span>
-                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 group-hover:bg-white text-slate-600 font-medium border border-transparent group-hover:border-slate-200 transition-colors">
                           {esc.task_ref}
                         </span>
                       </div>
@@ -695,7 +803,7 @@ export function App() {
                           type="button"
                           disabled={releasingId === esc.id}
                           onClick={() => void handleReleaseEscrow(esc.id)}
-                          className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-semibold shadow-2xs transition"
+                          className="gw-tactile gw-shimmer-btn px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-semibold shadow-2xs hover:shadow-md hover:shadow-amber-500/25"
                         >
                           {releasingId === esc.id ? "Settling..." : "Verify & Release"}
                         </button>
@@ -728,15 +836,17 @@ export function App() {
                 return (
                   <div
                     key={a.id}
-                    className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-2xs space-y-4"
+                    className="gw-card-hover group rounded-3xl bg-white border border-slate-200/90 p-6 shadow-2xs space-y-4"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full bg-sky-50 border border-sky-200 flex items-center justify-center font-bold text-sm text-[#2775CA]">
+                        <div className="h-10 w-10 rounded-full bg-sky-50 border border-sky-200 group-hover:bg-[#2775CA] group-hover:text-white group-hover:border-[#2775CA] flex items-center justify-center font-bold text-sm text-[#2775CA] transition-colors duration-200">
                           {a.id.slice(0, 2).toUpperCase()}
                         </div>
                         <div>
-                          <h3 className="font-bold text-slate-950 text-sm">{a.id}</h3>
+                          <h3 className="font-bold text-slate-950 text-sm group-hover:text-[#2775CA] transition-colors">
+                            {a.id}
+                          </h3>
                           <span
                             className={
                               a.role === "buyer"
@@ -772,7 +882,7 @@ export function App() {
                       </div>
                       <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
                         <div
-                          className="h-full bg-[#2775CA] rounded-full transition-all"
+                          className="h-full bg-[#2775CA] group-hover:bg-sky-500 rounded-full transition-all duration-300"
                           style={{ width: String(lockedPct) + "%" }}
                         />
                       </div>
@@ -790,13 +900,13 @@ export function App() {
               value={paperQuery}
               onChange={(e) => setPaperQuery(e.target.value)}
               placeholder="Search indexed cryptography & multi-agent papers..."
-              className="w-full max-w-md rounded-full bg-white border border-slate-300 focus:border-[#2775CA] focus:outline-none px-5 py-2.5 text-sm text-slate-900"
+              className="w-full max-w-md rounded-full bg-white border border-slate-300 hover:border-slate-400 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-5 py-2.5 text-sm text-slate-900 transition-all"
             />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {filteredPapers.map((p) => (
                 <article
                   key={p.id}
-                  className="rounded-3xl bg-white border border-slate-200/90 p-6 hover:border-[#2775CA]/40 transition space-y-2.5"
+                  className="gw-card-hover group rounded-3xl bg-white border border-slate-200/90 p-6 space-y-2.5"
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="px-3 py-0.5 rounded-full bg-sky-50 text-[#2775CA] font-semibold">
@@ -808,7 +918,8 @@ export function App() {
                     href={p.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="block text-base font-bold text-slate-950 hover:text-[#2775CA] leading-snug"
+                    onClick={() => triggerHaptic("light")}
+                    className="block text-base font-bold text-slate-950 group-hover:text-[#2775CA] leading-snug transition-colors"
                   >
                     {p.title}
                   </a>
@@ -819,8 +930,10 @@ export function App() {
           </section>
         )}
 
-        <section className="rounded-3xl bg-slate-900 text-white p-7 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-1.5 max-w-xl">
+        <section className="relative overflow-hidden rounded-3xl bg-slate-900 text-white p-7 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div aria-hidden="true" className="gw-blob-1 pointer-events-none absolute -right-16 -top-20 h-64 w-64 bg-[#2775CA]/25 blur-3xl" />
+
+          <div className="relative space-y-1.5 max-w-xl">
             <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
               Built for Developers
             </span>
@@ -832,12 +945,12 @@ export function App() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 bg-slate-950/90 border border-white/10 rounded-2xl px-4 py-3 max-w-full overflow-x-auto">
+          <div className="relative flex items-center gap-3 bg-slate-950/90 border border-white/10 hover:border-sky-400/30 rounded-2xl px-4 py-3 max-w-full overflow-x-auto transition-colors">
             <code className="text-xs font-mono text-sky-300 whitespace-nowrap">{curlSnippet}</code>
             <button
               type="button"
               onClick={handleCopyCurl}
-              className="shrink-0 px-3.5 py-1.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-xs font-semibold text-white transition"
+              className="gw-tactile gw-shimmer-btn shrink-0 px-3.5 py-1.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-xs font-semibold text-white"
             >
               {copiedCurl ? "Copied" : "Copy"}
             </button>
@@ -855,8 +968,11 @@ export function App() {
               </div>
               <button
                 type="button"
-                onClick={() => setShowAgentModal(false)}
-                className="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm"
+                onClick={() => {
+                  triggerHaptic("light");
+                  setShowAgentModal(false);
+                }}
+                className="gw-tactile h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm"
               >
                 ✕
               </button>
@@ -868,7 +984,7 @@ export function App() {
                 <input
                   value={agentId}
                   onChange={(e) => setAgentId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm transition-all"
                   required
                 />
               </div>
@@ -878,7 +994,7 @@ export function App() {
                 <select
                   value={agentRole}
                   onChange={(e) => setAgentRole(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm bg-white"
+                  className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm bg-white transition-all"
                 >
                   <option value="buyer">Buyer Treasury (Spends Funds)</option>
                   <option value="provider">Service Provider (Receives Payouts)</option>
@@ -895,7 +1011,7 @@ export function App() {
                     step="0.001"
                     value={balanceUsd}
                     onChange={(e) => setBalanceUsd(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm font-mono"
+                    className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm font-mono transition-all"
                     required
                   />
                 </div>
@@ -908,7 +1024,7 @@ export function App() {
                     step="0.001"
                     value={capUsd}
                     onChange={(e) => setCapUsd(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:outline-none px-3.5 py-2.5 text-sm font-mono"
+                    className="w-full rounded-xl border border-slate-300 focus:border-[#2775CA] focus:ring-4 focus:ring-[#2775CA]/10 focus:outline-none px-3.5 py-2.5 text-sm font-mono transition-all"
                     required
                   />
                 </div>
@@ -917,14 +1033,17 @@ export function App() {
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAgentModal(false)}
-                  className="px-4 py-2.5 rounded-full text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                  onClick={() => {
+                    triggerHaptic("light");
+                    setShowAgentModal(false);
+                  }}
+                  className="gw-tactile px-4 py-2.5 rounded-full text-sm font-semibold text-slate-600 hover:bg-slate-100"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-sm font-semibold shadow-sm"
+                  className="gw-tactile gw-shimmer-btn px-6 py-2.5 rounded-full bg-[#2775CA] hover:bg-[#1E60A8] text-white text-sm font-semibold shadow-sm"
                 >
                   Commit Mandate
                 </button>
