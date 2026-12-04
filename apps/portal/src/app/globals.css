@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+:root {
+  --gw-bg-primary: #050507;
+  --gw-bg-secondary: #0c0e14;
+  --gw-bg-tertiary: #141821;
+  --gw-accent-violet: #7c3aed;
+  --gw-accent-cyan: #22d3ee;
+  --gw-text-primary: #f8fafc;
+  --gw-text-muted: #94a3b8;
+  --gw-border-subtle: rgba(255, 255, 255, 0.08);
+}
+
+html,
+body {
+  background-color: var(--gw-bg-primary);
+  color: var(--gw-text-primary);
+  overflow-x: clip;
+}
