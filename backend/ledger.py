@@ -53,6 +53,13 @@ class HighSpeedLedger:
         self.queue: asyncio.Queue[LedgerOp] = asyncio.Queue()
         self._init_schema()
 
+    def close(self) -> None:
+        try:
+            if self.conn:
+                self.conn.close()
+        except Exception:
+            pass
+
     def _init_schema(self) -> None:
         self.conn.executescript(
             """

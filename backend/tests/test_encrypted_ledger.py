@@ -1,26 +1,19 @@
 import os
-import tempfile
 import pytest
 import asyncio
 from backend.ledger import HighSpeedLedger, usd_to_micros, micros_to_usd
 
 
 @pytest.fixture
-def temp_ledger():
-    fd, path = tempfile.mkstemp(suffix=".db")
-    os.close(fd)
+def temp_ledger(tmp_path):
+    db_file = tmp_path / "test_ghostwire.db"
     os.environ["GHOSTWIRE_LEDGER_KEY"] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    ledger = HighSpeedLedger(db_path=path)
+    ledger = HighSpeedLedger(db_path=str(db_file))
     yield ledger
     try:
-        ledger.conn.close()
+        ledger.close()
     except Exception:
         pass
-    if os.path.exists(path):
-        try:
-            os.remove(path)
-        except Exception:
-            pass
 
 
 def run_async(coro):
