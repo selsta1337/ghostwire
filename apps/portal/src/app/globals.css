@@ -22,4 +22,68 @@ body {
   background-color: var(--gw-bg-primary);
   color: var(--gw-text-primary);
   overflow-x: clip;
+  scroll-behavior: smooth;
+}
+
+@keyframes floatOrb {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-20px) scale(1.05); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+
+@keyframes shimmerAnim {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.gw-blob-1 {
+  animation: floatOrb 10s ease-in-out infinite;
+}
+
+.gw-blob-2 {
+  animation: floatOrb 14s ease-in-out infinite reverse;
+}
+
+.gw-blob-3 {
+  animation: floatOrb 12s ease-in-out infinite 2s;
+}
+
+.gw-card-hover {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gw-card-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px -15px rgba(39, 117, 202, 0.15);
+  border-color: rgba(39, 117, 202, 0.4);
+}
+
+.gw-tactile {
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.gw-tactile:hover {
+  transform: translateY(-2px);
+}
+
+.gw-tactile:active {
+  transform: translateY(1px) scale(0.98);
+}
+
+.gw-shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.gw-shimmer-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transform: translateX(-100%);
+  animation: shimmerAnim 2.5s infinite;
 }

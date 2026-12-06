@@ -4,7 +4,7 @@ export function GhostWireMark({ className = "h-7 w-7" }: { className?: string })
       viewBox="0 0 36 36"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={className}
+      className={`${className} transition-transform duration-300 hover:rotate-6 hover:scale-110` }
       aria-hidden="true"
     >
       <rect x="1.5" y="1.5" width="33" height="33" rx="8" fill="#050507" stroke="#2775CA" strokeWidth="1.8" />
@@ -18,14 +18,14 @@ export function GhostWireMark({ className = "h-7 w-7" }: { className?: string })
 
 export function GhostWireLogo({ compact = false }: { compact?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-3 select-none">
+    <span className="inline-flex items-center gap-3 select-none group cursor-pointer">
       <GhostWireMark className={compact ? "h-7 w-7" : "h-8 w-8"} />
       <span className="flex items-center gap-2.5">
-        <span className="font-semibold tracking-[0.18em] text-sm sm:text-base text-slate-50">
+        <span className="font-semibold tracking-[0.18em] text-sm sm:text-base text-slate-950 dark:text-slate-50 transition-colors group-hover:text-[#2775CA]">
           GHOSTWIRE
         </span>
         {!compact && (
-          <span className="hidden xl:inline-block text-[10px] font-mono tracking-widest uppercase px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-cyan-300">
+          <span className="hidden xl:inline-block text-[10px] font-mono tracking-widest uppercase px-2 py-0.5 rounded border border-slate-300/60 dark:border-white/10 bg-slate-100 dark:bg-white/[0.03] text-[#2775CA] dark:text-cyan-300 transition-all group-hover:scale-105">
             x402 CLEARING
           </span>
         )}
