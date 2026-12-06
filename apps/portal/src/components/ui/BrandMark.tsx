@@ -7,12 +7,11 @@ export function GhostWireMark({ className = "h-7 w-7" }: { className?: string })
       className={className}
       aria-hidden="true"
     >
-      <rect x="1.5" y="1.5" width="33" height="33" rx="8" fill="#0C0E14" stroke="rgba(255,255,255,0.16)" strokeWidth="1.2" />
-      <path d="M9 12.5H20.5L27 18L20.5 23.5H9" stroke="#7C3AED" strokeWidth="2.1" strokeLinecap="square" />
-      <path d="M9 18H22.5" stroke="#22D3EE" strokeWidth="2.1" strokeLinecap="square" />
-      <circle cx="25.5" cy="18" r="2.2" fill="#22D3EE" />
-      <circle cx="11.5" cy="12.5" r="1.7" fill="#F8FAFC" />
-      <circle cx="11.5" cy="23.5" r="1.7" fill="#F8FAFC" />
+      <rect x="1.5" y="1.5" width="33" height="33" rx="8" fill="#050507" stroke="#2775CA" strokeWidth="1.8" />
+      <path d="M7 6.5A7.5 7.5 0 0 0 7 21.5" stroke="#2775CA" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M17 6.5A7.5 7.5 0 0 1 17 21.5" stroke="#2775CA" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M12 8.5v15" stroke="#2775CA" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M14.5 11.2c0-1.4-1.1-2.2-2.5-2.2s-2.5.8-2.5 2.2 1.1 2 2.5 2.3 2.5 1 2.5 2.4-1.1 2.2-2.5 2.2-2.5-.9-2.5-2.3" stroke="#22D3EE" strokeWidth="2.1" strokeLinecap="round" />
     </svg>
   );
 }
