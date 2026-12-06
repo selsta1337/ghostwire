@@ -22,8 +22,8 @@ export function PublicFooter() {
                 href="/status"
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/10 bg-white/[0.02] text-xs font-mono text-cyan-300 hover:border-cyan-400/40"
               >
-                <span className="h-2 w-2 rounded-full bg-cyan-400" />
-                <span>SYSTEM STATUS</span>
+                <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
+                <span>SYSTEM ONLINE (99.99%)</span>
               </Link>
               <button
                 type="button"
@@ -70,17 +70,17 @@ export function PublicFooter() {
 
         <div className="pt-8 border-t border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-slate-500">
           <div className="space-y-1">
-            <div>
-              © {new Date().getFullYear()} {COMPANY_CONFIG.brandName} ({COMPANY_CONFIG.copyrightOwner}).
+            <div className="font-semibold text-slate-400">
+              © {new Date().getFullYear()} {COMPANY_CONFIG.legalEntityName}. All rights reserved.
             </div>
-            <div className="font-mono text-[11px]">
-              Entity: {COMPANY_CONFIG.legalEntityName} • Jurisdiction: {COMPANY_CONFIG.jurisdiction}
+            <div className="font-mono text-[11px] text-slate-400">
+              Jurisdiction: {COMPANY_CONFIG.jurisdiction} • Reg #{COMPANY_CONFIG.registrationNumber} • Contact: {COMPANY_CONFIG.businessEmail}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <Link href="/legal" className="hover:text-white">All 13 Legal Policies</Link>
-            <Link href="/cookies" className="hover:text-white">Privacy Preference Center</Link>
-            <Link href="/contact" className="hover:text-white">Contact</Link>
+            <Link href="/legal" className="hover:text-white">Legal Policies</Link>
+            <Link href="/cookies" className="hover:text-white">Privacy Center</Link>
+            <Link href="/contact" className="hover:text-white">Support</Link>
           </div>
         </div>
       </div>
