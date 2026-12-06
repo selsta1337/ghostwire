@@ -146,3 +146,22 @@ async def generate_music(payload: dict):
         "audio_url": "https://actions.google.com/sounds/v1/ambiences/rain_heavy.ogg",
         "created_at": now
     }
+
+
+@app.get("/muse/tracks")
+async def get_muse_tracks():
+    return [
+        {"id": "1", "title": "Cybernetic Horizon", "genre": "Synthwave", "duration": "2:45", "plays": "14.2K", "status": "Mastered"},
+        {"id": "2", "title": "Neural Symphony No. 9", "genre": "Orchestral AI", "duration": "3:12", "plays": "8.9K", "status": "Mastered"},
+        {"id": "3", "title": "Deep Focus Flow", "genre": "Ambient Lo-Fi", "duration": "4:00", "plays": "32.1K", "status": "Publishing"}
+    ]
+
+@app.post("/muse/remix")
+async def remix_muse_track(payload: dict):
+    track_id = payload.get("track_id")
+    style = payload.get("style", "EDM")
+    return {
+        "status": "success",
+        "message": f"Remixing track {track_id} into {style} style successfully initiated.",
+        "audio_url": "https://actions.google.com/sounds/v1/ambiences/rain_heavy.ogg"
+    }
