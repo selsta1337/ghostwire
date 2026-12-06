@@ -100,3 +100,28 @@ async def trigger_scrape():
         return {"fetched": len(papers), "papers": list_papers(ledger.conn)}
     except Exception as exc:
         raise HTTPException(status_code=502, detail="arXiv scrape failed: " + str(exc)) from exc
+
+
+@app.post("/auth/register")
+async def register(payload: dict):
+    email = payload.get("email", "").strip()
+    password = payload.get("password", "").strip()
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Email and password required")
+    try:
+        res = ledger.register_user(email, password)
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/auth/login")
+async def login(payload: dict):
+    email = payload.get("email", "").strip()
+    password = payload.get("password", "").strip()
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Email and password required")
+    try:
+        res = ledger.login_user(email, password)
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

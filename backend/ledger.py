@@ -63,6 +63,13 @@ class HighSpeedLedger:
     def _init_schema(self) -> None:
         self.conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS agents (
                 id TEXT PRIMARY KEY,
                 role TEXT NOT NULL,
@@ -271,6 +278,25 @@ class HighSpeedLedger:
             return {"id": p["escrow_id"], "status": "RELEASED", "amount_usd": micros_to_usd(amt), "head_hash": head}
 
         raise ValueError("Unknown ledger operation")
+
+
+    def register_user(self, email: str, password: str) -> Dict[str, Any]:
+        user_id = "usr_" + uuid.uuid4().hex[:12]
+        now = datetime.now(timezone.utc).isoformat()
+        try:
+            self.conn.execute(
+                "INSERT INTO users (id, email, password, created_at) VALUES (?, ?, ?, ?)",
+                (user_id, email.lower().strip(), password, now)
+            )
+            return {"status": "success", "user_id": user_id, "email": email}
+        except sqlite3.IntegrityError:
+            raise ValueError("Email already registered")
+
+    def login_user(self, email: str, password: str) -> Dict[str, Any]:
+        row = self.conn.execute("SELECT * FROM users WHERE email = ? AND password = ?", (email.lower().strip(), password)).fetchone()
+        if not row:
+            raise ValueError("Invalid email or password")
+        return {"status": "success", "user_id": row["id"], "email": row["email"]}
 
     def list_agents(self) -> List[Dict[str, Any]]:
         rows = self.conn.execute("SELECT * FROM agents ORDER BY created_at DESC").fetchall()
