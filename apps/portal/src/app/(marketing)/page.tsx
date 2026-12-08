@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { HeroProtocolVisualizer } from "@/components/payments/HeroProtocolVisualizer";
 import { RevealSection } from "@/components/motion/MotionPrimitives";
+import { CodePenBackground } from "@/components/motion/CodePenBackground";
 import { COMPANY_CONFIG } from "@/config/company";
 
 export default function HomePage() {
   return (
     <div className="divide-y divide-white/[0.08]">
       <section className="relative overflow-hidden">
+        <CodePenBackground />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(124,58,237,0.16),transparent_45%),radial-gradient(circle_at_80%_30%,rgba(34,211,238,0.10),transparent_40%)]"
