@@ -27,6 +27,49 @@ def test_encryption_roundtrip(temp_ledger):
     assert decrypted == data
 
 
+def test_agent_skill_discovery(temp_ledger):
+    async def scenario():
+        await temp_ledger.submit(
+            "create_agent",
+            {
+                "id": "research_agent",
+                "role": "seller",
+                "balance_usd": 10.0,
+                "mandate_cap_usd": 20.0,
+                "skills": ["market-research", "data-analysis"],
+                "price_per_task_usd": 4.25,
+                "endpoint_url": "https://agents.example/research",
+            },
+        )
+        await temp_ledger.submit(
+            "create_agent",
+            {
+                "id": "code_agent",
+                "role": "seller",
+                "balance_usd": 10.0,
+                "mandate_cap_usd": 20.0,
+                "skills": ["python", "code-review"],
+                "price_per_task_usd": 8.0,
+                "endpoint_url": "https://agents.example/code",
+            },
+        )
+
+        research = temp_ledger.list_agents(skill="research")
+        assert [agent["id"] for agent in research] == ["research_agent"]
+        assert research[0]["skills"] == ["data-analysis", "market-research"]
+        assert research[0]["price_per_task_usd"] == 4.25
+        assert research[0]["endpoint_url"] == "https://agents.example/research"
+
+    async def main():
+        writer_task = asyncio.create_task(temp_ledger.batch_writer_loop())
+        try:
+            await asyncio.wait_for(scenario(), timeout=5.0)
+        finally:
+            writer_task.cancel()
+
+    run_async(main())
+
+
 def test_escrow_lock_and_release(temp_ledger):
     async def scenario():
         # Create buyer and seller agents
