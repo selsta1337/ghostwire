@@ -1,6 +1,8 @@
+'use client';
+
 import React, { useState } from 'react';
 
-export function MuseAiApp() {
+function MuseAiApp() {
   const [activeTab, setActiveTab] = useState<'create' | 'tracks' | 'analytics' | 'settings'>('create');
   const [prompt, setPrompt] = useState('');
   const [genre, setGenre] = useState('Cinematic Electronic');
