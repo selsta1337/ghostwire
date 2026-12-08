@@ -87,3 +87,30 @@ body {
   transform: translateX(-100%);
   animation: shimmerAnim 2.5s infinite;
 }
+
+.gw-codepen-bg {
+  z-index: 0;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+  pointer-events: none;
+}
+
+.gw-codepen-bg iframe {
+  left: -6%;
+  top: -6%;
+  filter: saturate(0.85) contrast(1.08);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.gw-codepen-fallback {
+  background:
+    radial-gradient(circle at 18% 24%, rgba(124, 58, 237, 0.28), transparent 32%),
+    radial-gradient(circle at 78% 34%, rgba(34, 211, 238, 0.18), transparent 28%),
+    linear-gradient(135deg, #050507 0%, #0b0d14 58%, #050507 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-codepen-bg iframe {
+    opacity: 0.25;
+  }
+}

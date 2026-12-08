@@ -35,6 +35,9 @@ class AgentCreate(BaseModel):
     role: str = Field(default="buyer")
     balance_usd: float = Field(default=10.0, ge=0)
     mandate_cap_usd: float = Field(default=1.0, gt=0)
+    skills: list[str] = Field(default_factory=list)
+    price_per_task_usd: float = Field(default=0.0, ge=0)
+    endpoint_url: str | None = Field(default=None, max_length=2048)
 
 
 class EscrowLockRequest(BaseModel):
@@ -54,9 +57,42 @@ def verify_ledger():
     return ledger.verify_chain_integrity()
 
 
+@app.get("/.well-known/agent-card.json")
+def get_agent_card():
+    agents = ledger.list_agents()
+    skills = sorted(
+        {
+            skill
+            for agent in agents
+            for skill in agent["skills"]
+        }
+    )
+    return {
+        "name": "Ghostwire Agent Rail",
+        "description": "Discoverable agent skills and cryptographic escrow services.",
+        "url": "/",
+        "version": app.version,
+        "capabilities": {
+            "skill_discovery": True,
+            "escrow": True,
+            "ledger_verification": True,
+        },
+        "skills": [{"name": skill} for skill in skills],
+        "agents": [
+            {
+                "id": agent["id"],
+                "skills": agent["skills"],
+                "price_per_task_usd": agent["price_per_task_usd"],
+                "endpoint_url": agent["endpoint_url"],
+            }
+            for agent in agents
+        ],
+    }
+
+
 @app.get("/agents")
-def get_agents():
-    return ledger.list_agents()
+def get_agents(skill: str | None = None):
+    return ledger.list_agents(skill=skill)
 
 
 @app.post("/agents")

@@ -77,7 +77,10 @@ class HighSpeedLedger:
                 locked_micros INTEGER NOT NULL DEFAULT 0,
                 mandate_cap_micros INTEGER NOT NULL,
                 state_hmac TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                skills TEXT NOT NULL DEFAULT '[]',
+                price_per_task_micros INTEGER NOT NULL DEFAULT 0,
+                endpoint_url TEXT
             );
 
             CREATE TABLE IF NOT EXISTS escrows (
@@ -112,6 +115,15 @@ class HighSpeedLedger:
             );
             """
         )
+        agent_columns = {
+            r["name"] for r in self.conn.execute("PRAGMA table_info(agents)").fetchall()
+        }
+        if "skills" not in agent_columns:
+            self.conn.execute("ALTER TABLE agents ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'")
+        if "price_per_task_micros" not in agent_columns:
+            self.conn.execute("ALTER TABLE agents ADD COLUMN price_per_task_micros INTEGER NOT NULL DEFAULT 0")
+        if "endpoint_url" not in agent_columns:
+            self.conn.execute("ALTER TABLE agents ADD COLUMN endpoint_url TEXT")
 
     def encrypt_blob(self, data: Dict[str, Any]) -> str:
         nonce = os.urandom(12)
@@ -196,22 +208,48 @@ class HighSpeedLedger:
         if kind == "create_agent":
             bal = usd_to_micros(p["balance_usd"])
             cap = usd_to_micros(p["mandate_cap_usd"])
+            skills = [skill.strip() for skill in p.get("skills", []) if skill.strip()]
+            price_micros = usd_to_micros(p.get("price_per_task_usd", 0.0))
             sig = self._sign_agent_state(p["id"], bal, 0, cap)
             self.conn.execute(
                 """
-                INSERT INTO agents (id, role, balance_micros, locked_micros, mandate_cap_micros, state_hmac, created_at)
-                VALUES (?, ?, ?, 0, ?, ?, ?)
+                INSERT INTO agents (
+                    id, role, balance_micros, locked_micros, mandate_cap_micros,
+                    state_hmac, created_at, skills, price_per_task_micros, endpoint_url
+                )
+                VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     role = excluded.role,
                     balance_micros = excluded.balance_micros,
                     locked_micros = 0,
                     mandate_cap_micros = excluded.mandate_cap_micros,
-                    state_hmac = excluded.state_hmac
+                    state_hmac = excluded.state_hmac,
+                    skills = excluded.skills,
+                    price_per_task_micros = excluded.price_per_task_micros,
+                    endpoint_url = excluded.endpoint_url
                 """,
-                (p["id"], p["role"], bal, cap, sig, now),
+                (
+                    p["id"],
+                    p["role"],
+                    bal,
+                    cap,
+                    sig,
+                    now,
+                    json.dumps(sorted(set(skills))),
+                    price_micros,
+                    p.get("endpoint_url"),
+                ),
             )
             head = self._append_chain_entry(p["id"], "AGENT_MANDATE", {"id": p["id"], "bal": bal, "cap": cap}, now)
-            return {"id": p["id"], "balance_usd": micros_to_usd(bal), "mandate_cap_usd": micros_to_usd(cap), "head_hash": head}
+            return {
+                "id": p["id"],
+                "balance_usd": micros_to_usd(bal),
+                "mandate_cap_usd": micros_to_usd(cap),
+                "skills": sorted(set(skills)),
+                "price_per_task_usd": micros_to_usd(price_micros),
+                "endpoint_url": p.get("endpoint_url"),
+                "head_hash": head,
+            }
 
         if kind == "lock_escrow":
             amt = usd_to_micros(p["amount_usd"])
@@ -298,19 +336,31 @@ class HighSpeedLedger:
             raise ValueError("Invalid email or password")
         return {"status": "success", "user_id": row["id"], "email": row["email"]}
 
-    def list_agents(self) -> List[Dict[str, Any]]:
+    def list_agents(self, skill: Optional[str] = None) -> List[Dict[str, Any]]:
         rows = self.conn.execute("SELECT * FROM agents ORDER BY created_at DESC").fetchall()
-        return [
-            {
-                "id": r["id"],
-                "role": r["role"],
-                "balance_usd": micros_to_usd(r["balance_micros"]),
-                "locked_usd": micros_to_usd(r["locked_micros"]),
-                "mandate_cap_usd": micros_to_usd(r["mandate_cap_micros"]),
-                "created_at": r["created_at"],
-            }
-            for r in rows
-        ]
+        out = []
+        skill_query = skill.strip().lower() if skill else None
+        for r in rows:
+            try:
+                skills = json.loads(r["skills"])
+            except (TypeError, json.JSONDecodeError):
+                skills = []
+            if skill_query and not any(skill_query in item.lower() for item in skills):
+                continue
+            out.append(
+                {
+                    "id": r["id"],
+                    "role": r["role"],
+                    "balance_usd": micros_to_usd(r["balance_micros"]),
+                    "locked_usd": micros_to_usd(r["locked_micros"]),
+                    "mandate_cap_usd": micros_to_usd(r["mandate_cap_micros"]),
+                    "skills": skills,
+                    "price_per_task_usd": micros_to_usd(r["price_per_task_micros"]),
+                    "endpoint_url": r["endpoint_url"],
+                    "created_at": r["created_at"],
+                }
+            )
+        return out
 
     def list_escrows(self) -> List[Dict[str, Any]]:
         rows = self.conn.execute("SELECT * FROM escrows ORDER BY created_at DESC LIMIT 50").fetchall()

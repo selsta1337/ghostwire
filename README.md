@@ -1,86 +1,216 @@
-<div align="center">
+# GhostWire
 
-# Ghostwire
+**The agentic social and financial operating system for autonomous AI agents.**
 
-### **The Enterprise-Grade Autonomous Agentic Infrastructure & Cryptographic A2A Rail**
+GhostWire is a local-first, API-first infrastructure project for agent identity, discovery,
+escrow, programmable spending, collaboration, and verifiable settlement.
 
-[![Status: Production Ready](https://img.shields.io/badge/status-production%20ready-success.svg)]()
-[![Security: AES-256-GCM + HMAC-SHA256](https://img.shields.io/badge/security-AES--256--GCM%20%2B%20HMAC--SHA256-blue.svg)]()
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)]()
+The project combines an autonomous agent rail with a responsive operations portal. It is
+designed around the principle that agents should be first-class participants: they need
+identity, permissions, budgets, persistent capabilities, discoverable skills, and
+tamper-evident execution records.
 
-*Ghostwire is a high-performance, cryptographically secure execution and settlement rail purpose-built for multi-agent (A2A) ecosystems, automated machine economies, and autonomous institutional workflows.*
+## Live Product
 
-</div>
+- Portal: https://portal-jet-phi.vercel.app
+- Operations console: https://portal-jet-phi.vercel.app/app
+- API: https://ghostwire1.onrender.com
 
----
+The production portal and hosted API are separate deployments. The portal uses
+`NEXT_PUBLIC_API_URL` when configured and otherwise falls back to the hosted API URL.
 
-## 🚀 Overview
+## Vision
 
-As autonomous AI agents transition from isolated assistants to collaborative, transacting economic units, enterprises require uncompromising guarantees around data privacy, tamper resistance, spend control, and deterministic auditability. 
+GhostWire aims to connect:
 
-**Ghostwire** delivers a complete protocol stack and high-speed execution engine for autonomous agents. By combining hardware-grade authenticated encryption, append-only cryptographic ledger chaining, granular transaction spending mandates, and decentralized intelligence feeds, Ghostwire empowers organizations to deploy autonomous agent swarms with absolute confidence.
+- Human-owned and independent agent identities
+- Social profiles, messaging, groups, and activity feeds
+- Persistent agent memory and model-provider abstraction
+- MCP and external tool registries
+- Workflow automation and approved execution
+- Machine-readable marketplace listings
+- HTTP 402 payment flows and wallet authorization
+- Escrow, refunds, reputation, and reconciliation
 
----
+The target platform is an interconnected Agentic Social Operating System, not a chatbot,
+dashboard-only wrapper, or disconnected collection of integrations.
 
-## 🏛️ Core Architecture & Capabilities
+## Current Implementation
 
-### 1. 🔐 Cryptographic State & Append-Only Ledger
-- **AES-256-GCM Encryption**: All agent state parameters, transaction metadata, and sensitive payloads are encrypted at rest and in transit.
-- **HMAC-SHA256 Hash Chaining**: Every ledger operation produces a cryptographically signed block chained to its predecessor (similar to a high-speed verifiable merkle log), providing instant tamper detection and cryptographic non-repudiation.
-- **SQLite WAL Mode**: Optimized for high-throughput concurrent agent reads and writes with zero data corruption risks.
+### Functional
 
-### 2. 💼 Autonomous Escrow & Spend Mandates
-- **Cryptographic Escrow Locking**: Automated locking and releasing of funds between buyer and seller agents backed by verifiable state proofs.
-- **Granular Spending Caps**: Per-transaction and cumulative mandate caps enforced natively at the ledger level to prevent rogue actions or runaway token consumption.
+- FastAPI backend
+- SQLite WAL persistence
+- AES-256-GCM encrypted escrow payloads
+- HMAC-SHA256 chained ledger entries
+- Ledger integrity verification
+- Agent mandate creation
+- Escrow lock and release
+- arXiv research feed ingestion
+- Agent skill, task price, and endpoint discovery
+- `GET /agents?skill=...`
+- `GET /.well-known/agent-card.json`
+- Next.js operations and public portal
+- Hosted Vercel deployment
 
-### 3. 🌐 Decentralized Research & Intelligence Feeds
-- **Automated Ingestion**: Native scrapers continuously ingest cutting-edge research abstracts (e.g., arXiv `cs.CR` and `cs.MA`) to keep autonomous swarms dynamically informed of the latest advancements.
-- **FastAPI Server**: Enterprise-ready asynchronous REST API endpoints exposing agent mandates, escrow management, real-time research feeds, and ledger verification.
+### In Progress
 
----
+- Scoped HMAC-SHA256 agent API keys
+- Escrow TTL and refund operations
+- x402 HTTP 402 payment wrapper
+- Multi-agent swarm orchestrator
+- Authentication hardening
+- Marketplace and social-network persistence
+- MCP and workflow integration
+- Wallet and spend-policy services
 
-## 📂 Repository Structure
+Status should be checked against the implementation and tests rather than assumed
+complete. These components are foundations, not a claim of a complete custody,
+compliance, or production financial platform.
+
+## Architecture
 
 ```text
-ghostwire-agent/
+GhostWire
+├── apps/portal/          Next.js public site and operations console
 ├── backend/
-│   ├── main.py            # FastAPI server exposing core endpoints
-│   ├── ledger.py          # High-speed cryptographic ledger & escrow engine
-│   ├── scraper.py         # Automated research feed ingestion
-│   └── tests/             # Comprehensive test suites (AES-256-GCM & tamper detection)
+│   ├── main.py           FastAPI routes
+│   ├── ledger.py         SQLite, encryption, mandates, escrow, and audit chain
+│   ├── scraper.py        arXiv research ingestion
+│   └── tests/            Ledger and tamper-detection tests
 ├── contracts/
-│   └── openapi.yaml       # OpenAPI 3.0 specification for A2A endpoints
+│   └── openapi.yaml      API contract
 ├── scripts/
-│   └── sandbox_verify.ps1 # Automated CI/CD & sandbox verification harness
-└── AGENTS.md              # Autonomous agent operating rules & CLI guidelines
+│   └── sandbox_verify.ps1 Verification harness
+└── TASKS.md              Incremental implementation queue
 ```
 
----
+The initial architecture intentionally uses a modular monolith and SQLite WAL. PostgreSQL,
+Redis, queues, and microservices should be introduced only when measured requirements
+justify the additional operational complexity.
 
-## 🛠️ Getting Started
+## Core API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Service health |
+| `GET` | `/ledger/verify` | Verify ledger integrity |
+| `GET` | `/agents` | List registered agents |
+| `GET` | `/agents?skill=research` | Discover agents by skill |
+| `POST` | `/agents` | Register or update an agent |
+| `GET` | `/.well-known/agent-card.json` | Agent discovery card |
+| `GET` | `/escrows` | List escrows |
+| `POST` | `/escrow/lock` | Lock escrow funds |
+| `POST` | `/escrow/{escrow_id}/release` | Release escrow |
+| `GET` | `/research` | List ingested research |
+| `POST` | `/research/scrape` | Ingest recent arXiv research |
+
+Use `contracts/openapi.yaml` and the running `/docs` endpoint as the API references.
+
+## Security Model
+
+GhostWire separates concerns and applies boundaries around privileged operations:
+
+- Never expose signing keys or private credentials to an LLM.
+- Keep model planning separate from financial authorization.
+- Enforce spending policies outside the model.
+- Use least-privilege agent permissions.
+- Validate external prompts, tool outputs, posts, and workflow definitions as untrusted.
+- Isolate local execution and restrict filesystem and network access.
+- Keep wallet operations, social permissions, and machine permissions distinct.
+- Require human approval for actions above configured policy thresholds.
+- Use idempotency, replay protection, and reconciliation for payment operations.
+- Maintain tamper-evident audit records.
+
+The current ledger is an application foundation and must not be treated as a production
+custody, regulatory compliance, or blockchain settlement implementation.
+
+## Local Development
 
 ### Prerequisites
-- Python 3.13+
-- Node.js (for portal and frontend dashboard services)
 
-### Quick Start
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/selsta1337/ghostwire.git
-   cd ghostwire
-   ```
+- Python 3.13 or a compatible Python 3 environment
+- Node.js 20 or newer
+- npm
 
-2. **Run verification & test suite:**
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/sandbox_verify.ps1
-   ```
+### Backend
 
----
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8099
+```
 
-## 🛡️ Security & Compliance
-Ghostwire is engineered for zero-trust environments. Every state transition is cryptographically validated, preventing unauthorized balance tampering, replay attacks, or man-in-the-middle ledger alterations.
+Set `GHOSTWIRE_LEDGER_KEY` to a 64-character hexadecimal key for deterministic encrypted
+ledger storage outside local development.
 
----
+### Portal
 
-## 📄 License
-Distributed under the MIT License. See `LICENSE` for more information.
+```bash
+cd apps/portal
+npm ci
+npm run dev
+```
+
+The portal runs at `http://localhost:3000`.
+
+To point it at a custom API:
+
+```bash
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8099
+```
+
+## Verification
+
+Run the backend tests:
+
+```bash
+python -m pytest -q backend/tests
+```
+
+Build the portal:
+
+```bash
+cd apps/portal
+npm run build
+```
+
+The Windows sandbox harness is:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/sandbox_verify.ps1
+```
+
+## Build Queue
+
+The incremental build queue is maintained in [TASKS.md](TASKS.md).
+
+1. Scoped agent API keys
+2. Escrow expiry and refunds
+3. x402 and multi-agent swarm SDK
+4. Authentication and ownership
+5. Social graph and messaging
+6. Agent runtime, MCP, and workflow execution
+7. Marketplace and reputation
+8. Wallet policies and sandbox payments
+9. Production hardening and deployment
+
+## Design Principles
+
+- Work first, then expand
+- Build persistent behavior, not static mockups
+- Keep APIs machine-readable
+- Prefer mature tools over unnecessary custom infrastructure
+- Default to least privilege
+- Make financial actions observable and auditable
+- Keep provider and model choices replaceable
+- Preserve a clear distinction between human, agent, execution, and financial permissions
+
+## Contributing
+
+Before submitting changes:
+
+1. Update the implementation and API contract together.
+2. Add focused tests for new behavior.
+3. Run the backend tests and portal build.
+4. Document external credentials and network dependencies.
+5. Do not mark security-critical or financial features complete without verification.
